@@ -1,0 +1,31 @@
+modLoader = "javafml"
+loaderVersion = "${loader_range}"
+license = "MIT"
+issueTrackerURL = "https://github.com/alejandrofelipe/neoforge-uitest/issues"
+
+[[mods]]
+modId = "neouitest"
+version = "${version}"
+displayName = "NeoForge UI Test"
+authors = "alejandrofelipe"
+displayURL = "https://github.com/alejandrofelipe/neoforge-uitest"
+description = '''
+Automated client-side UI tests for NeoForge mods: scenarios open screens, hover, switch languages, take screenshots and
+assert on text boxes, rectangles and pixels. Inert unless the client runs with -Dneouitest.enabled=true.
+'''
+# client-only test tooling: never required on a server or by the other side
+displayTest = "IGNORE_ALL_VERSION"
+
+[[dependencies.neouitest]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neoforge_range}"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.neouitest]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_range}"
+ordering = "NONE"
+side = "CLIENT"
