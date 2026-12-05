@@ -1,0 +1,106 @@
+/*
+ * neoforge-uitest Gradle script plugin (MIT License).
+ * https://github.com/alejandrofelipe/neoforge-uitest
+ *
+ * Apply it after the NeoGradle userdev plugin, either from a copy in your repository or from a tag:
+ *
+ *     ext.neouitestVersion = '0.1.0'   // optional: defaults to the release this script ships with
+ *     apply from: 'gradle/neouitest.gradle'
+ *
+ * It adds:
+ *   - the `uitest` source set: sees `main` and its dependencies, and is compiled and run only for UI tests,
+ *     so neither your scenarios nor the library end up in your mod's jar;
+ *   - the library as a `uitestImplementation` dependency, resolved from the GitHub Release (no authentication);
+ *   - the `clientUiTest` run (task `runClientUiTest`): a 1280x720 client that runs the suite and exits on its own;
+ *   - `verifyClientUiTest`, run right after it, failing the build unless every scenario passed in that run.
+ *
+ * Options (Gradle properties):
+ *   -PuitestOnly=<substring,...>   keep scenarios whose id contains one of the substrings
+ *   -PuitestTags=<tag,...,!tag>    keep scenarios with one of the tags, drop those with a !tag
+ */
+
+def neouitestVersion = project.findProperty('neouitestVersion') ?: '0.1.0'
+def neouitestMinecraft = project.findProperty('neouitestMinecraft') ?: '1.21.1'
+
+repositories {
+    ivy {
+        name = 'neoforge-uitest releases'
+        url = 'https://github.com/alejandrofelipe/neoforge-uitest/releases/download'
+        patternLayout { artifact 'v[revision]/[module]-[revision](-[classifier]).[ext]' }
+        metadataSources { artifact() }
+        content { includeGroup 'dev.alejandrofelipe' }
+    }
+}
+
+sourceSets {
+    uitest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+configurations {
+    uitestImplementation.extendsFrom(configurations.implementation)
+    uitestCompileOnly.extendsFrom(configurations.compileOnly)
+    uitestRuntimeOnly.extendsFrom(configurations.runtimeOnly)
+}
+
+dependencies {
+    uitestImplementation "dev.alejandrofelipe:neouitest-${neouitestMinecraft}:${neouitestVersion}"
+}
+
+def uitestRunDir = project.layout.projectDirectory.dir('run').dir('clientUiTest')
+def uitestResults = uitestRunDir.file('uitest-results.json').asFile
+def uitestStamp = project.layout.buildDirectory.file('neouitest/run-started').get().asFile
+
+runs {
+    clientUiTest {
+        runType 'client'
+        workingDirectory uitestRunDir
+        systemProperty 'neouitest.enabled', 'true'
+        if (project.hasProperty('uitestOnly')) {
+            systemProperty 'neouitest.only', project.property('uitestOnly').toString()
+        }
+        if (project.hasProperty('uitestTags')) {
+            systemProperty 'neouitest.tags', project.property('uitestTags').toString()
+        }
+        arguments.addAll '--width', '1280', '--height', '720'
+        // main and uitest form one mod: the scenarios' @EventBusSubscriber classes load with your mod
+        modSource project.sourceSets.main
+        modSource project.sourceSets.uitest
+    }
+}
+
+tasks.register('verifyClientUiTest') {
+    group = 'verification'
+    description = 'Fails unless the last runClientUiTest wrote uitest-results.json and every scenario passed.'
+    doLast {
+        if (!uitestResults.exists()) {
+            throw new GradleException("uitest: no ${uitestResults} - the client crashed or never reached the suite; check run/clientUiTest/logs/latest.log")
+        }
+        if (uitestStamp.exists() && uitestResults.lastModified() < Long.parseLong(uitestStamp.text.trim())) {
+            throw new GradleException("uitest: ${uitestResults} is older than the last runClientUiTest; the suite did not finish")
+        }
+        def json = new groovy.json.JsonSlurper().parse(uitestResults)
+        def scenarios = json.scenarios ?: []
+        if (scenarios.isEmpty()) {
+            throw new GradleException("uitest: ${uitestResults} has no scenario results")
+        }
+        def failed = scenarios.findAll { it.status != 'ok' }
+        if (!failed.isEmpty()) {
+            throw new GradleException("uitest: ${failed.size()} of ${scenarios.size()} scenario(s) failed:\n"
+                + failed.collect { "  - ${it.id}: ${it.message}" }.join('\n')
+                + "\nScreenshots: ${new File(uitestRunDir.asFile, 'uitest-screenshots')}")
+        }
+        logger.lifecycle("uitest: all ${scenarios.size()} scenario(s) passed; screenshots in ${new File(uitestRunDir.asFile, 'uitest-screenshots')}")
+    }
+}
+
+tasks.matching { it.name == 'runClientUiTest' }.configureEach {
+    doFirst {
+        uitestResults.delete()
+        uitestStamp.parentFile.mkdirs()
+        uitestStamp.text = String.valueOf(System.currentTimeMillis())
+    }
+    finalizedBy 'verifyClientUiTest'
+}
