@@ -1,0 +1,27 @@
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+        maven { url = 'https://maven.neoforged.net/releases' }
+        maven { url = 'https://maven.parchmentmc.org' }
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'neouitest-example'
+
+// -PneouitestSource=local (default): build the library from this repository's sources (composite build).
+// -PneouitestSource=release: resolve the published jar from the GitHub Release, as any consumer does.
+def source = providers.gradleProperty('neouitestSource').getOrElse('local')
+if (source == 'local') {
+    includeBuild('..') {
+        dependencySubstitution {
+            substitute module('dev.alejandrofelipe:neouitest-1.21.1') using project(':')
+        }
+    }
+} else if (source != 'release') {
+    throw new GradleException("neouitestSource must be 'local' or 'release', got '${source}'")
+}

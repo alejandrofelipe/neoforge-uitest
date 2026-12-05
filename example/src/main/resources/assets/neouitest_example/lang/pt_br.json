@@ -1,0 +1,7 @@
+{
+  "item.neouitest_example.gizmo": "Engenhoca",
+  "item.neouitest_example.gizmo.tooltip": "Zumbe baixinho quando calibrada",
+  "screen.neouitest_example.gizmo": "Configurações da Engenhoca",
+  "screen.neouitest_example.gizmo.calibrate": "Calibrar",
+  "screen.neouitest_example.gizmo.calibrate.tooltip": "Alinha a engenhoca com a grade do mundo"
+}

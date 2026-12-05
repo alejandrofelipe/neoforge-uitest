@@ -1,0 +1,7 @@
+{
+  "item.neouitest_example.gizmo": "Gizmo",
+  "item.neouitest_example.gizmo.tooltip": "Hums quietly when calibrated",
+  "screen.neouitest_example.gizmo": "Gizmo Settings",
+  "screen.neouitest_example.gizmo.calibrate": "Calibrate",
+  "screen.neouitest_example.gizmo.calibrate.tooltip": "Aligns the gizmo with the world grid"
+}

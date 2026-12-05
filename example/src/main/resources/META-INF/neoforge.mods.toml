@@ -1,0 +1,23 @@
+modLoader = "javafml"
+loaderVersion = "${loader_range}"
+license = "MIT"
+
+[[mods]]
+modId = "neouitest_example"
+version = "${version}"
+displayName = "neoforge-uitest example"
+description = '''An example consumer of neoforge-uitest.'''
+
+[[dependencies.neouitest_example]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neoforge_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.neouitest_example]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_range}"
+ordering = "NONE"
+side = "BOTH"
