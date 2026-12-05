@@ -1,0 +1,108 @@
+/*
+ * neoforge-uitest: automated client UI tests for NeoForge mods.
+ * NeoGradle 7.1.38 / NeoForge 21.1.234 / MC 1.21.1 / Java 21.
+ */
+
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.gradle.userdev' version '7.1.38'
+}
+
+group = mod_group
+version = mod_version
+base { archivesName = "${mod_id}-${minecraft_version}" }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    mavenCentral()
+}
+
+subsystems {
+    parchment {
+        minecraftVersion = parchment_minecraft
+        mappingsVersion = parchment_version
+    }
+}
+
+runs {
+    configureEach {
+        workingDirectory project.layout.projectDirectory.dir('run').dir(name)
+        modSource project.sourceSets.main
+    }
+    client {}
+}
+
+dependencies {
+    implementation "net.neoforged:neoforge:${neoforge_version}"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.2'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.2'
+    // Gradle 9 no longer puts a JUnit Platform launcher on the test runtime classpath itself
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+        'version'        : mod_version,
+        'loader_range'   : loader_range,
+        'minecraft_range': minecraft_range,
+        'neoforge_range' : neoforge_range,
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/neoforge.mods.toml']) {
+        expand replaceProperties
+    }
+}
+
+java {
+    withSourcesJar()
+    withJavadocJar()
+}
+
+javadoc {
+    options.encoding = 'UTF-8'
+    // Minecraft and NeoForge types have no javadoc; do not fail on missing links or doclint nits there
+    options.addBooleanOption('Xdoclint:none', true)
+    options.addStringOption('quiet')
+    exclude 'dev/alejandrofelipe/neouitest/internal/**'
+}
+
+tasks.withType(Jar).configureEach {
+    // MIT: the copyright and permission notice ships in every jar
+    from(rootProject.file('LICENSE')) { rename { 'LICENSE_neouitest' } }
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes([
+            'Specification-Title'   : 'neoforge-uitest',
+            'Specification-Version' : '1',
+            'Implementation-Title'  : project.name,
+            'Implementation-Version': project.version,
+        ])
+    }
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            artifactId = base.archivesName.get()
+            artifact jar
+            artifact sourcesJar
+            artifact javadocJar
+        }
+    }
+    repositories {
+        // ./gradlew publish -PDEPLOY_DIR=<dir> writes a Maven layout there (used to stage release files)
+        if (project.hasProperty('DEPLOY_DIR')) { maven { url = DEPLOY_DIR } }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
