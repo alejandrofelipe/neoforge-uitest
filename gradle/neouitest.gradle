@@ -4,7 +4,7 @@
  *
  * Apply it after the NeoGradle userdev plugin, either from a copy in your repository or from a tag:
  *
- *     ext.neouitestVersion = '0.1.0'   // optional: defaults to the release this script ships with
+ *     ext.neouitestVersion = '0.2.0'   // optional: defaults to the release this script ships with
  *     apply from: 'gradle/neouitest.gradle'
  *
  * It adds:
@@ -17,9 +17,10 @@
  * Options (Gradle properties):
  *   -PuitestOnly=<substring,...>   keep scenarios whose id contains one of the substrings
  *   -PuitestTags=<tag,...,!tag>    keep scenarios with one of the tags, drop those with a !tag
+ *   -PuitestGroupByLanguage        run the scenarios grouped by the language they start in (one resource reload per language)
  */
 
-def neouitestVersion = project.findProperty('neouitestVersion') ?: '0.1.0'
+def neouitestVersion = project.findProperty('neouitestVersion') ?: '0.2.0'
 def neouitestMinecraft = project.findProperty('neouitestMinecraft') ?: '1.21.1'
 
 repositories {
@@ -63,6 +64,9 @@ runs {
         }
         if (project.hasProperty('uitestTags')) {
             systemProperty 'neouitest.tags', project.property('uitestTags').toString()
+        }
+        if (project.hasProperty('uitestGroupByLanguage') && project.property('uitestGroupByLanguage').toString() != 'false') {
+            systemProperty 'neouitest.groupByLanguage', 'true'
         }
         arguments.addAll '--width', '1280', '--height', '720'
         // main and uitest form one mod: the scenarios' @EventBusSubscriber classes load with your mod

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -37,8 +38,9 @@ import java.util.function.Supplier;
  * }</pre>
  * Steps that finish right away (actions) chain within the same tick, so checks placed right after {@link Builder#screenshot()}
  * see exactly the captured frame. The scenario fails on the first throwing step or when it runs longer than its timeout; the
- * cleanup steps run either way, followed by the suite's own reset: any screen closed, the language and window size restored,
- * the mouse centered.
+ * cleanup steps run either way, followed by the suite's own reset: any screen closed, the window size restored, the mouse
+ * centered. The language is restored lazily: a scenario starts in the initial language unless its first step is
+ * {@link Builder#language(String)}, and the suite reloads resources only when the language actually changes.
  */
 public final class UiTestScenario {
   /** Default scenario timeout: one minute of client ticks. */
@@ -51,6 +53,7 @@ public final class UiTestScenario {
   private final int timeoutTicks;
   private final List<Step> steps;
   private final List<Step> cleanup;
+  private final String startLanguage;
 
   private UiTestScenario(Builder builder) {
     this.id = builder.id;
@@ -58,6 +61,7 @@ public final class UiTestScenario {
     this.timeoutTicks = builder.timeoutTicks;
     this.steps = List.copyOf(builder.steps);
     this.cleanup = List.copyOf(builder.cleanup);
+    this.startLanguage = builder.startLanguage;
   }
 
   /**
@@ -81,6 +85,14 @@ public final class UiTestScenario {
   /** @return client ticks the main steps may take */
   public int timeoutTicks() {
     return timeoutTicks;
+  }
+
+  /**
+   * @return the language of the scenario's first step when it is {@link Builder#language(String)}; empty when the scenario starts
+   *     in the initial language
+   */
+  public Optional<String> startLanguage() {
+    return Optional.ofNullable(startLanguage);
   }
 
   /** @return the main steps */
@@ -107,6 +119,7 @@ public final class UiTestScenario {
     private int timeoutTicks = DEFAULT_TIMEOUT_TICKS;
     private final List<Step> steps = new ArrayList<>();
     private final List<Step> cleanup = new ArrayList<>();
+    private String startLanguage;
     private boolean built = false;
 
     private Builder(ResourceLocation id) {
@@ -268,12 +281,17 @@ public final class UiTestScenario {
     }
 
     /**
-     * Switches the game language and waits for the resource reload. The suite switches back after the scenario.
+     * Switches the game language and waits for the resource reload; nothing is reloaded when the language is already selected.
+     * The language stays selected after the scenario: the next scenario that does not start with its own language step gets
+     * the initial language back first, so consecutive scenarios in the same language share one reload.
      *
      * @param code a language code such as {@code pt_br}
      * @return this
      */
     public Builder language(String code) {
+      if (steps.isEmpty() && startLanguage == null) {
+        startLanguage = code;
+      }
       return add(Steps.language(code));
     }
 

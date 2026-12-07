@@ -36,6 +36,9 @@ class UiTestResultsTest {
     assertEquals(2, json.get("total").getAsInt());
     assertEquals(1, json.get("passed").getAsInt());
     assertEquals(1, json.get("failed").getAsInt());
+    assertEquals(0, json.get("languageReloads").getAsInt());
+    results.setLanguageReloads(3);
+    assertEquals(3, results.toJson(END).get("languageReloads").getAsInt());
 
     JsonObject ok = json.getAsJsonArray("scenarios").get(0).getAsJsonObject();
     assertEquals("mymod:furnace", ok.get("id").getAsString());

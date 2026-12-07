@@ -21,6 +21,8 @@ public final class Steps {
   static final int CLEAN_FRAME_TICKS = 40;
   /** Ticks a window resize may take before the scenario goes on with whatever size the OS allowed */
   static final int RESIZE_TICKS = 40;
+  /** Resource reloads started by language steps, reported in the results; touched on the client thread only */
+  private static int languageReloads = 0;
 
   private Steps() {}
 
@@ -169,9 +171,20 @@ public final class Steps {
       throw new UiTestFailure("unknown language '" + code + "'");
     }
     LOG.info("uitest: switching the language to {}", code);
-    languages.setSelected(code);
-    mc.options.languageCode = code;
+    selectLanguage(mc, code);
+    languageReloads++;
     return mc.reloadResourcePacks();
+  }
+
+  /** Selects a language without reloading resources (the client is stopping), so no later options save keeps the test's one. */
+  static void selectLanguage(Minecraft mc, String code) {
+    mc.getLanguageManager().setSelected(code);
+    mc.options.languageCode = code;
+  }
+
+  /** @return resource reloads the language steps started so far */
+  static int languageReloads() {
+    return languageReloads;
   }
 
   /**

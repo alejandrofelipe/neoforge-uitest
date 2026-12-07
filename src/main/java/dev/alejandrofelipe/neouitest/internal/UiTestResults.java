@@ -25,6 +25,7 @@ import java.util.TreeSet;
  *   "startedAt": "2026-12-05T12:00:00Z", "finishedAt": "...",
  *   "filter": { "only": "", "tags": "" },
  *   "total": 3, "passed": 2, "failed": 1,
+ *   "languageReloads": 2,
  *   "scenarios": [
  *     { "id": "mymod:furnace", "tags": ["gui"], "status": "ok", "ticks": 57, "screenshots": ["uitest-screenshots/mymod/furnace.png"] },
  *     { "id": "mymod:broken", "tags": [], "status": "fail", "message": "step 'wait for FurnaceScreen': timeout ...", "ticks": 200, "screenshots": [] }
@@ -32,6 +33,7 @@ import java.util.TreeSet;
  * }
  * }</pre>
  * Problems of the suite itself (startup, suite timeout) appear as scenarios with the id {@code neouitest:suite}.
+ * {@code languageReloads} counts the resource reloads the language switches took (since 0.2.0).
  */
 public final class UiTestResults {
   /** File name, under the game directory. */
@@ -58,6 +60,7 @@ public final class UiTestResults {
   private final String only;
   private final String tags;
   private final List<Entry> entries = new ArrayList<>();
+  private int languageReloads = 0;
 
   /**
    * @param minecraft Minecraft version
@@ -80,6 +83,11 @@ public final class UiTestResults {
   /** @param message a suite problem, recorded as a failed {@link #SUITE_ID} entry */
   public void addSuiteFailure(String message) {
     entries.add(new Entry(SUITE_ID, Set.of(), false, message, 0, List.of()));
+  }
+
+  /** @param reloads resource reloads the language switches took in all */
+  public void setLanguageReloads(int reloads) {
+    this.languageReloads = reloads;
   }
 
   /** @return the entries so far */
@@ -110,6 +118,7 @@ public final class UiTestResults {
     root.addProperty("total", entries.size());
     root.addProperty("passed", passed);
     root.addProperty("failed", entries.size() - passed);
+    root.addProperty("languageReloads", languageReloads);
     JsonArray scenarios = new JsonArray();
     for (Entry entry : entries) {
       JsonObject e = new JsonObject();

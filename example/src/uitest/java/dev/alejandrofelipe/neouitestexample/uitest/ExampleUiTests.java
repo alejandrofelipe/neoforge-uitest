@@ -14,6 +14,7 @@ import dev.alejandrofelipe.neouitestexample.ExampleMod;
 import dev.alejandrofelipe.neouitestexample.client.GizmoScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
@@ -54,6 +55,10 @@ public final class ExampleUiTests {
     event.register(furnaceMenu());
     event.register(gizmoTooltip("gizmo_tooltip", "en_us", "Gizmo", "Hums quietly when calibrated"));
     event.register(gizmoTooltip("gizmo_tooltip_pt_br", "pt_br", "Engenhoca", "Zumbe baixinho quando calibrada"));
+    // right after another pt_br scenario: the language stays, no second resource reload
+    event.register(gizmoScreenPtBr());
+    // no language step after pt_br scenarios: the suite switches back to the initial language first
+    event.register(initialLanguage());
     event.register(gizmoScreen());
     event.register(gizmoScreenSmallWindow());
     event.register(renderTargetAlpha());
@@ -124,6 +129,35 @@ public final class ExampleUiTests {
       .waitForTooltip("world grid")
       .screenshot("button_tooltip")
       .run("the button tooltip stays inside the window", ctx -> assertInside(ctx.tooltip().orElseThrow().bounds(), ctx.screenBounds(), "button tooltip"))
+      .build();
+  }
+
+  /** The client-only screen in Portuguese, laid out with the longer translated title. */
+  private static UiTestScenario gizmoScreenPtBr() {
+    return UiTestScenario.builder(id("gizmo_screen_pt_br"))
+      .tags("screen", "i18n")
+      .language("pt_br")
+      .openScreen(GizmoScreen::new)
+      .waitForScreen(GizmoScreen.class)
+      .screenshot()
+      .run("the translated title and button fit", ctx -> {
+        GizmoScreen screen = ctx.screen(GizmoScreen.class);
+        check(screen.getTitle().getString().equals("Configurações da Engenhoca"), "title is '" + screen.getTitle().getString() + "'");
+        checkGizmoLayout(ctx, screen);
+      })
+      .build();
+  }
+
+  /** A scenario without a language step runs in the language the client started with, whatever ran before it. */
+  private static UiTestScenario initialLanguage() {
+    return UiTestScenario.builder(id("initial_language"))
+      .tags("i18n")
+      .run("the client is back in English", ctx -> {
+        String selected = ctx.mc().getLanguageManager().getSelected();
+        check(selected.equals("en_us"), "selected language is " + selected);
+        String name = I18n.get("item.neouitest_example.gizmo");
+        check(name.equals("Gizmo"), "the gizmo is called '" + name + "'");
+      })
       .build();
   }
 

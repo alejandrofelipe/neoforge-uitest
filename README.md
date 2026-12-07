@@ -13,10 +13,10 @@ runs the suite on its own, writes a JSON report and exits; a Gradle check fails 
 
 ```text
 > gradlew runClientUiTest
-uitest: [5/8] neouitest_example:gizmo_tooltip_pt_br
+uitest: [5/10] neouitest_example:gizmo_tooltip_pt_br
 uitest: neouitest_example:gizmo_tooltip_pt_br ok (66 tick(s))
 ...
-uitest: all 8 scenario(s) passed; screenshots in run/clientUiTest/uitest-screenshots
+uitest: all 10 scenario(s) passed; screenshots in run/clientUiTest/uitest-screenshots
 BUILD SUCCESSFUL
 ```
 
@@ -90,7 +90,7 @@ BUILD SUCCESSFUL
    `run/clientUiTest/uitest-results.json` plus screenshots, and closes. `verifyClientUiTest` then fails the
    build if anything failed, listing each failure.
 
-The [`example/`](example) folder is a complete consumer mod with six scenarios (eight with the library's self-checks); its
+The [`example/`](example) folder is a complete consumer mod with eight scenarios (ten with the library's self-checks); its
 `runClientUiTest` is part of the release checklist (see [CONTRIBUTING](CONTRIBUTING.md)).
 
 ## Gradle setup
@@ -102,8 +102,8 @@ plugin, from a copy in your repository (recommended: works offline and is review
 from a tag:
 
 ```groovy
-ext.neouitestVersion = '0.1.0' // optional; defaults to the release the script ships with
-apply from: 'https://raw.githubusercontent.com/alejandrofelipe/neoforge-uitest/v0.1.0/gradle/neouitest.gradle'
+ext.neouitestVersion = '0.2.0' // optional; defaults to the release the script ships with
+apply from: 'https://raw.githubusercontent.com/alejandrofelipe/neoforge-uitest/v0.2.0/gradle/neouitest.gradle'
 ```
 
 It adds:
@@ -145,7 +145,7 @@ configurations {
     uitestRuntimeOnly.extendsFrom(configurations.runtimeOnly)
 }
 dependencies {
-    uitestImplementation 'dev.alejandrofelipe:neouitest-1.21.1:0.1.0'
+    uitestImplementation 'dev.alejandrofelipe:neouitest-1.21.1:0.2.0'
 }
 
 runs {
@@ -175,7 +175,7 @@ in your mod, prefer reading public state from the screen over adding test code t
 | | |
 |---|---|
 | Repository | ivy, `https://github.com/alejandrofelipe/neoforge-uitest/releases/download`, pattern `v[revision]/[module]-[revision](-[classifier]).[ext]` |
-| Artifact | `dev.alejandrofelipe:neouitest-1.21.1:0.1.0` (sources: classifier `sources`, javadoc: `javadoc`) |
+| Artifact | `dev.alejandrofelipe:neouitest-1.21.1:0.2.0` (sources: classifier `sources`, javadoc: `javadoc`) |
 
 The release jars are plain files on the GitHub Release, so no token, account or third-party repository is
 needed.
@@ -218,8 +218,14 @@ Rules of thumb:
 - **Fail with a message.** Throw from a step (the `UiAssertions` checks throw `UiTestFailure` with what they
   measured); the message lands in the results as `step '<description>': <message>`.
 - **Clean up what the suite does not.** After every scenario, pass or fail, the suite runs your `cleanup(...)`
-  actions, then closes any screen, restores the language and window size, and centers the mouse. The world is
-  shared by all scenarios of a run, so use separate positions per scenario or clear what you built.
+  actions, then closes any screen, restores the window size, and centers the mouse. The world is shared by all
+  scenarios of a run, so use separate positions per scenario or clear what you built.
+- **Languages switch lazily.** A language switch reloads every mod's resources (about 3 s each), so the suite
+  only switches when the language actually changes. A scenario whose first step is `language(code)` starts in
+  that language; any other scenario starts in the language the client started with (the suite switches back
+  before it if an earlier scenario left another one selected). Consecutive scenarios in the same language share
+  one reload, so register them next to each other, or pass `-PuitestGroupByLanguage` to have the suite group
+  them (see [Filters](#filters)). The count lands in the results as `languageReloads`.
 - **The world** is a fresh superflat world created at every run (no world to commit): the player stands at
   `(0.5, -60, 0.5)` facing south (+Z), ground surface `y = -61`, survival, peaceful, cheats on, noon, no
   daylight or weather cycle, no mob spawning.
@@ -255,7 +261,7 @@ when the suite is enabled.
 | `giveItem(ItemStack)` | give the player an item, wait until the client inventory has it |
 | `useBlock(BlockPos)` | right-click a block: opens its real menu |
 | `openScreen(Supplier<? extends Screen>)` | open a client-only screen |
-| `language(String code)` | switch language (`pt_br`, ...) and wait for the resource reload |
+| `language(String code)` | switch language (`pt_br`, ...) and wait for the resource reload (none if already selected); as the first step, the language the scenario starts in |
 | `resizeWindow(int width, int height)` | resize the window and wait for it |
 | `screenshot()` / `screenshot(String name)` | capture the next frame without the progress bar to `uitest-screenshots/<ns>/<path>[-<name>].png` |
 | `cleanup(String description, Consumer<UiTestContext>)` | an action that always runs after the main steps |
@@ -330,6 +336,11 @@ are most useful on a render target of your own, read with `ctx.capture(target)` 
 | `-PuitestTags=gui,tooltip` | `neouitest.tags` | keep scenarios having one of the tags |
 | `-PuitestTags=!slow` | `neouitest.tags` | drop scenarios having the tag (combine: `gui,!slow`) |
 | | `neouitest.suiteTimeoutSeconds` | whole-suite timeout, default 900 |
+| `-PuitestGroupByLanguage` | `neouitest.groupByLanguage=true` | run order grouped by the language each scenario starts in: the initial language first, then the others in order of first appearance, registration order kept within each group |
+
+Grouping is off by default because it changes the run order; turn it on when your scenarios do not depend on
+each other's order. Registering each screen in English and then in Portuguese costs two reloads per
+Portuguese scenario in registration order and a single reload grouped.
 
 Both filters apply together. The library's own self-checks carry the tag `neouitest-self`; skip them with
 `-PuitestTags=!neouitest-self`. A filter matching nothing makes the run fail (an empty run proves nothing).
@@ -364,6 +375,7 @@ run/clientUiTest/
   "total": 2,
   "passed": 1,
   "failed": 1,
+  "languageReloads": 0,
   "scenarios": [
     { "id": "mymod:furnace", "tags": ["gui"], "status": "ok", "ticks": 31,
       "screenshots": ["uitest-screenshots/mymod/furnace.png"] },
@@ -374,7 +386,8 @@ run/clientUiTest/
 ```
 
 Problems of the suite itself (a startup error, the suite timeout, duplicate ids, nothing to run) appear as
-failed entries with the id `neouitest:suite`. The log has one line per scenario (`uitest: [n/N] id`, then `ok`
+failed entries with the id `neouitest:suite`. `languageReloads` counts the resource reloads language switches
+took (since 0.2.0). The log has one line per scenario (`uitest: [n/N] id`, then `ok`
 or `FAILED: message`).
 
 ## How a run works
@@ -386,12 +399,14 @@ or `FAILED: message`).
 3. In the world it sets noon and clear weather, puts the player at the start position, waits 3 seconds, then
    fires `RegisterUiTestScenariosEvent`, adds its self-checks, applies the filters and rotates the screenshot
    directories.
-4. Each scenario runs its steps, then its cleanup and the suite's reset. A progress bar on the left edge and the
+4. Each scenario runs its steps (after switching back to the initial language when it does not pick its own),
+   then its cleanup and the suite's reset. A progress bar on the left edge and the
    window title (`uitest n/N - id`) show where it is; the bar is hidden for every capture.
-5. It writes `uitest-results.json`, restores OS input and stops the client. Gradle's `verifyClientUiTest` reads
+5. It selects the initial language again (no reload: the client is stopping), writes `uitest-results.json`,
+   restores OS input and stops the client. Gradle's `verifyClientUiTest` reads
    the report.
 
-A full run of the example (8 scenarios) takes about 20 seconds in the game and under a minute from a warm Gradle
+A full run of the example (10 scenarios, 2 language reloads) takes about 10 seconds in the game and under a minute from a warm Gradle
 build to the result (game start and world creation included). The very first build of a project also sets up
 Minecraft through NeoGradle, which takes several minutes once.
 

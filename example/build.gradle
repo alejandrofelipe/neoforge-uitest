@@ -73,6 +73,31 @@ def checkReleaseJar = tasks.register('checkReleaseJar') {
 }
 tasks.named('check') { dependsOn checkReleaseJar }
 
+// Guards the lazy language restore: the example's two consecutive pt_br scenarios share one resource reload, and the
+// English scenario after them takes one more to switch back; grouped by language, the only reload is the switch to pt_br
+// (the suite selects the initial language again at the end without reloading). Unfiltered runs only.
+def checkLanguageReloads = tasks.register('checkLanguageReloads') {
+    group = 'verification'
+    description = 'Fails unless the last unfiltered runClientUiTest took the expected number of language resource reloads.'
+    mustRunAfter 'verifyClientUiTest'
+    def results = file('run/clientUiTest/uitest-results.json')
+    def filtered = project.hasProperty('uitestOnly') || project.hasProperty('uitestTags')
+    def grouped = project.hasProperty('uitestGroupByLanguage') && project.property('uitestGroupByLanguage').toString() != 'false'
+    doLast {
+        if (filtered) {
+            logger.lifecycle('checkLanguageReloads: skipped for a filtered run')
+            return
+        }
+        def reloads = new groovy.json.JsonSlurper().parse(results).languageReloads
+        def expected = grouped ? 1 : 2
+        if (reloads != expected) {
+            throw new GradleException("expected ${expected} language resource reload(s)${grouped ? ' (grouped by language)' : ''}, the suite took ${reloads}")
+        }
+        logger.lifecycle("checkLanguageReloads: ${reloads} language resource reload(s), as expected")
+    }
+}
+tasks.matching { it.name == 'runClientUiTest' }.configureEach { finalizedBy checkLanguageReloads }
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }

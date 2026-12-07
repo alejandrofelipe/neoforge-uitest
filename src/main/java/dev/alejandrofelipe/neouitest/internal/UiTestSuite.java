@@ -24,7 +24,9 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -47,6 +49,7 @@ public final class UiTestSuite {
   private final String only = System.getProperty(UiTest.ONLY, "");
   private final String tags = System.getProperty(UiTest.TAGS, "");
   private final int suiteTimeoutTicks = Integer.getInteger(UiTest.SUITE_TIMEOUT, UiTest.DEFAULT_SUITE_TIMEOUT_SECONDS) * 20;
+  private final boolean groupByLanguage = Boolean.getBoolean(UiTest.GROUP_BY_LANGUAGE);
   private final UiTestResults results;
   private Phase phase = Phase.WAIT_WORLD;
   private boolean finished = false;
@@ -168,6 +171,10 @@ public final class UiTestSuite {
     if (!filter.isEmpty()) {
       LOG.info("uitest: filtered to {} of {} scenario(s) (only='{}', tags='{}')", scenarios.size(), unique.size(), only, tags);
     }
+    if (groupByLanguage) {
+      scenarios = groupByLanguage(scenarios, initialLanguage);
+      LOG.info("uitest: scenarios grouped by the language they start in ({} first)", initialLanguage);
+    }
     if (scenarios.isEmpty()) {
       results.addSuiteFailure("no scenario to run (" + unique.size() + " registered, only='" + only + "', tags='" + tags + "')");
     }
@@ -191,16 +198,39 @@ public final class UiTestSuite {
     session = new ScenarioSession(scenario.id(), screenshotDir);
     ctx = new UiTestContext(mc, session);
     ctx.centerMouse();
+    List<Step> steps = new ArrayList<>();
+    if (scenario.startLanguage().isEmpty()) {
+      // the language a previous scenario switched to stays until a scenario needs another one; this one runs in the initial
+      // language (no reload when it is still selected)
+      steps.add(Steps.language(initialLanguage));
+    }
+    steps.addAll(scenario.steps());
     List<Step> cleanup = new ArrayList<>(scenario.cleanup());
     cleanup.addAll(resetSteps());
-    run = new ScenarioRun(scenario.steps(), cleanup, scenario.timeoutTicks());
+    run = new ScenarioRun(steps, cleanup, scenario.timeoutTicks());
   }
 
-  /** What the suite restores after every scenario */
+  /**
+   * Stable grouping by the language each scenario starts in: the initial language first, then the others in order of first
+   * appearance, registration order kept within each group.
+   *
+   * @param scenarios       scenarios in registration order
+   * @param initialLanguage the language the client started in
+   * @return the scenarios in run order
+   */
+  static List<UiTestScenario> groupByLanguage(List<UiTestScenario> scenarios, String initialLanguage) {
+    Map<String, List<UiTestScenario>> groups = new LinkedHashMap<>();
+    groups.put(initialLanguage, new ArrayList<>());
+    for (UiTestScenario scenario : scenarios) {
+      groups.computeIfAbsent(scenario.startLanguage().orElse(initialLanguage), k -> new ArrayList<>()).add(scenario);
+    }
+    return groups.values().stream().flatMap(List::stream).toList();
+  }
+
+  /** What the suite restores after every scenario (the language is restored lazily, see {@link #startScenario}) */
   private List<Step> resetSteps() {
     return List.of(
       Steps.action("close the screen", UiTestContext::closeScreen),
-      Steps.language(initialLanguage),
       Steps.resizeWindow(initialWidth, initialHeight),
       Steps.action("center the mouse", c -> {
         c.centerMouse();
@@ -263,6 +293,13 @@ public final class UiTestSuite {
 
   private void finish() {
     Path file = mc.gameDirectory.toPath().resolve(UiTestResults.FILE);
+    // the last scenarios may have left another language selected: select the initial one again, without a resource reload
+    // since the client stops right away
+    if (initialLanguage != null && !initialLanguage.equals(mc.getLanguageManager().getSelected())) {
+      Steps.selectLanguage(mc, initialLanguage);
+    }
+    results.setLanguageReloads(Steps.languageReloads());
+    LOG.info("uitest: {} resource reload(s) for language switches", Steps.languageReloads());
     try {
       results.write(file, Instant.now());
       long failed = results.entries().stream().filter(e -> !e.ok()).count();
